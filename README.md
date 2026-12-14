@@ -31,9 +31,9 @@ JWT RS256 · RabbitMQ · Docker Compose · pytest.
 
 - [x] Phase 1 – Khung monorepo, thư viện dùng chung, gateway
 - [x] Phase 2 – auth-service: đăng nhập, refresh token xoay vòng, quản trị tài khoản
-- [ ] Phase 3 – catalog-service, reader-service
-- [ ] Phase 4 – circulation, billing, flow mượn – trả, event
-- [ ] Phase 5 – Báo cáo quá hạn, test end-to-end
+- [x] Phase 3 – catalog-service, reader-service (SQL thuần, không ORM; thẻ PDF)
+- [x] Phase 4 – circulation (SQL thuần), billing tự lập phạt qua event, flow mượn – trả – đặt chỗ
+- [x] Phase 5 – Báo cáo quá hạn, test cho cả 5 service, tài liệu nghiệp vụ (`docs/`)
 
 ## Chạy thử
 

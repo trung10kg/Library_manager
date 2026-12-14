@@ -1,0 +1,1631 @@
+{
+  "info": {
+    "name": "Library - catalog-service",
+    "description": "API /api/catalog qua gateway. Bien nam san trong collection (tab Variables).\n\nChay ca collection bang Runner theo dung thu tu. Folder '0. Dang nhap' tao hau to {{run}} moi (chi dung cho cac cot UNIQUE: ISBN, ma vach, ma ke/danh muc, ten NXB) nen chay lai bao nhieu lan cung duoc.\n\nLuu y: moi lan chay tao that trong library_db 1 dau sach, 2 ban sao, 1 tac gia, 1 NXB, 1 danh muc, 1 ke (ten 'Postman', khong kem hau to).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{staff_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "0. Dang nhap (chay truoc)",
+      "item": [
+        {
+          "name": "Login thu thu",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/auth/login",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{staff_username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{staff_password}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Hau to rieng moi lan chay cho cot UNIQUE (ma vach, ISBN, ma...). Ten hien thi khong dung.",
+                  "pm.collectionVariables.set('run', String(Date.now()));",
+                  "pm.collectionVariables.set('today', new Date().toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + co token', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('staff_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login admin",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/auth/login",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{admin_username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{admin_password}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + co token', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('admin_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login doc gia",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/auth/login",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{reader_username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{reader_password}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + co token', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('reader_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia - lay reader_id (me)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/auth/me",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('own_reader_id', pm.response.json().reader_id);",
+                  "pm.test(\"tai khoan doc gia co ho so ban doc\", () => {",
+                  "    pm.expect(pm.response.json().reader_id).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Danh muc tham chieu (thu thu)",
+      "item": [
+        {
+          "name": "Tao tac gia (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/authors",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Tác Giả Postman\",\n  \"nationality\": \"Việt Nam\",\n  \"birth_year\": 1980\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('author_id', pm.response.json().id);",
+                  "pm.test(\"book_count = 0\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.book_count).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tao NXB (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/publishers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"NXB Postman {{run}}\",\n  \"website\": \"https://example.vn\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('publisher_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tao NXB trung ten (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/publishers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"NXB Postman {{run}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 publisher_name_taken', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('publisher_name_taken');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tao danh muc con cua CNTT (201, level 3)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/categories",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman\",\n  \"code\": \"PM{{run}}\",\n  \"parent_id\": 6\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('category_id', pm.response.json().id);",
+                  "pm.test(\"level tu tinh = cap cha + 1 = 3\", () => {",
+                  "    pm.expect(pm.response.json().level).to.eql(3);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh muc qua 3 cap (422)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/categories",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Qua sau\",\n  \"parent_id\": {{category_id}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 category_too_deep', () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().code).to.eql('category_too_deep');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tao ke (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/shelves",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"PM{{run}}\",\n  \"location\": \"Kệ test Postman\",\n  \"capacity\": 50\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('shelf_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cay danh muc (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalog/categories",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"co danh muc goc KHCN, con CNTT chua danh muc vua tao\", () => {",
+                  "    const j = pm.response.json();",
+                  "    const khcn = j.find(c => c.code === 'KHCN');",
+                  "    const cntt = khcn.children.find(c => c.code === 'CNTT');",
+                  "    pm.expect(cntt.children.map(c => c.id)).to.include(Number(pm.collectionVariables.get('category_id')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tao tac gia de xoa roi xoa (204)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/authors",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Xoa ngay\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('tmp_author_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xoa tac gia chua gan sach (204)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/api/catalog/authors/{{tmp_author_id}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Dau sach",
+      "item": [
+        {
+          "name": "Tao dau sach kem 2 tac gia (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/books",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Sách Postman\",\n  \"isbn13\": \"{{isbn}}\",\n  \"category_id\": {{category_id}},\n  \"publisher_id\": {{publisher_id}},\n  \"publish_year\": 2024,\n  \"page_count\": 200,\n  \"authors\": [\n    {\n      \"author_id\": {{author_id}}\n    },\n    {\n      \"author_id\": 12,\n      \"role\": \"TRANSLATOR\"\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('isbn', '978' + pm.collectionVariables.get('run').slice(-10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('book_id', pm.response.json().id);",
+                  "pm.test(\"tac gia dung thu tu, chua co ban sao\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.authors.map(a => a.author_order)).to.eql([1, 2]);",
+                  "    pm.expect(j.authors[1].role).to.eql('TRANSLATOR');",
+                  "    pm.expect(j.total_copies).to.eql(0);",
+                  "    pm.expect(Object.values(j.copies_by_status).every(n => n === 0)).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ISBN trung (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/books",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Trung ISBN\",\n  \"isbn13\": \"{{isbn}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 isbn_taken', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('isbn_taken');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nam xuat ban tuong lai (422)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/books",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Sach tuong lai\",\n  \"publish_year\": 3000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tac gia khong ton tai (404)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/books",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Sai tac gia\",\n  \"authors\": [\n    {\n      \"author_id\": 999999\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 author_not_found', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql('author_not_found');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tra cuu theo ISBN",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalog/books?q={{isbn}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"tim dung 1 sach\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.total).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tra cuu theo ten tac gia",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalog/books?q=Tác Giả Postman&author_id={{author_id}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"tim thay qua tac gia\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.items.map(b => b.id)).to.include(Number(pm.collectionVariables.get('book_id')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Loc danh muc cha KHCN (gom ca con, chau)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalog/books?category_id=2&size=100",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"sach o danh muc chau van hien\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.items.map(b => b.id)).to.include(Number(pm.collectionVariables.get('book_id')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sua mot phan (PATCH subtitle)",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/api/catalog/books/{{book_id}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subtitle\": \"Tái bản Postman\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"chi doi subtitle, giu tieu de\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.subtitle).to.eql('Tái bản Postman');",
+                  "    pm.expect(j.title).to.include('Postman');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sua title thanh null (422)",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/api/catalog/books/{{book_id}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": null\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia xem chi tiet sach (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalog/books/{{book_id}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia them sach (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/books",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"x\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khong token (401)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalog/books",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 not_authenticated', () => {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().code).to.eql('not_authenticated');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Ban sao",
+      "item": [
+        {
+          "name": "Nhap ban sao 1 (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/books/{{book_id}}/copies",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"barcode\": \"PM-{{run}}-1\",\n  \"shelf_id\": {{shelf_id}},\n  \"price\": \"120000\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('copy_id', pm.response.json().id);",
+                  "pm.test(\"AVAILABLE, dung ke, gia 120000.00\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql('AVAILABLE');",
+                  "    pm.expect(j.shelf_code).to.eql('PM' + pm.collectionVariables.get('run'));",
+                  "    pm.expect(j.price).to.eql('120000.00');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nhap ban sao 2 (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/books/{{book_id}}/copies",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"barcode\": \"PM-{{run}}-2\",\n  \"price\": \"120000\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('copy2_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ma vach trung (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/books/{{book_id}}/copies",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"barcode\": \"PM-{{run}}-1\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 barcode_taken', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('barcode_taken');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quet ma vach",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalog/copies?barcode=PM-{{run}}-1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"dung 1 ban\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.total).to.eql(1);",
+                  "    pm.expect(j.items[0].id).to.eql(Number(pm.collectionVariables.get('copy_id')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ban sao cua dau sach",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalog/books/{{book_id}}/copies",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"2 ban\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.total).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dem lai so ban sao tren dau sach",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalog/books/{{book_id}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"total 2, available 2\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.total_copies).to.eql(2);",
+                  "    pm.expect(j.available_copies).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bao hong (DAMAGED)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/copies/{{copy2_id}}/status",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DAMAGED\",\n  \"note\": \"Rách bìa\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"DAMAGED + ghi chu\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql('DAMAGED');",
+                  "    pm.expect(j.condition_note).to.eql('Rách bìa');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sua xong (AVAILABLE)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/copies/{{copy2_id}}/status",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"AVAILABLE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dat tay ON_LOAN (422)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/copies/{{copy_id}}/status",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ON_LOAN\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia xem ban sao (403)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalog/copies/{{copy_id}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. API luu thong (circulation goi)",
+      "item": [
+        {
+          "name": "checkout -> ON_LOAN",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/copies/{{copy_id}}/checkout",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"ON_LOAN\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql('ON_LOAN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "checkout lan 2 (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/copies/{{copy_id}}/checkout",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 copy_not_available', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('copy_not_available');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doi tay khi dang muon (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/copies/{{copy_id}}/status",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"LOST\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 copy_in_circulation', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('copy_in_circulation');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "checkin hold -> RESERVED",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/copies/{{copy_id}}/checkin",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"condition\": \"GOOD\",\n  \"hold\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"RESERVED\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql('RESERVED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "checkout khong allow_reserved (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/copies/{{copy_id}}/checkout",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"allow_reserved\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 copy_not_available', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('copy_not_available');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "checkout allow_reserved -> ON_LOAN",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/copies/{{copy_id}}/checkout",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"allow_reserved\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "checkin DAMAGED -> DAMAGED",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/copies/{{copy_id}}/checkin",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"condition\": \"DAMAGED\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"DAMAGED\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql('DAMAGED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "checkin ban khong dang muon (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/copies/{{copy2_id}}/checkin",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 copy_not_on_loan', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('copy_not_on_loan');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "hold -> RESERVED",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/copies/{{copy2_id}}/hold",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "release -> AVAILABLE",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/copies/{{copy2_id}}/release",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"AVAILABLE\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql('AVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "release lan 2 (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/copies/{{copy2_id}}/release",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 copy_not_in_circulation', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('copy_not_in_circulation');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ban sao khong ton tai (404)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/copies/999999999/checkout",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 not_found', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql('not_found');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Xoa an toan (409 khi con dang dung)",
+      "item": [
+        {
+          "name": "Xoa sach con ban sao (409)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/api/catalog/books/{{book_id}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 book_has_copies', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('book_has_copies');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xoa tac gia con gan sach (409)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/api/catalog/authors/{{author_id}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 author_has_books', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('author_has_books');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xoa NXB con sach (409)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/api/catalog/publishers/{{publisher_id}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 publisher_has_books', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('publisher_has_books');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xoa danh muc con sach (409)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/api/catalog/categories/{{category_id}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 category_has_books', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('category_has_books');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xoa ke con ban sao (409)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/api/catalog/shelves/{{shelf_id}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 shelf_not_empty', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('shelf_not_empty');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "admin_username",
+      "value": "admin",
+      "type": "string"
+    },
+    {
+      "key": "admin_password",
+      "value": "Admin@12345",
+      "type": "string"
+    },
+    {
+      "key": "staff_username",
+      "value": "thuthu01",
+      "type": "string"
+    },
+    {
+      "key": "staff_password",
+      "value": "Thuvien@123",
+      "type": "string"
+    },
+    {
+      "key": "reader_username",
+      "value": "docgia01",
+      "type": "string"
+    },
+    {
+      "key": "reader_password",
+      "value": "Thuvien@123",
+      "type": "string"
+    },
+    {
+      "key": "admin_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "staff_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reader_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "own_reader_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "run",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "today",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "author_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "tmp_author_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "publisher_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "category_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "shelf_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "isbn",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "book_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "copy_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "copy2_id",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}

@@ -1,0 +1,1295 @@
+{
+  "info": {
+    "name": "Library - reader-service",
+    "description": "API /api/readers qua gateway. Bien nam san trong collection (tab Variables).\n\nChay ca collection bang Runner theo dung thu tu. Folder '0. Dang nhap' tao hau to {{run}} moi.\n\nLuu y: moi lan chay tao that trong library_db 1 ho so ban doc ('Ban Doc Postman <run>') va 1 the ACTIVE.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{staff_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "0. Dang nhap (chay truoc)",
+      "item": [
+        {
+          "name": "Login thu thu",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/auth/login",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{staff_username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{staff_password}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Hau to rieng moi lan chay cho cot UNIQUE (CCCD). Ten hien thi khong dung.",
+                  "pm.collectionVariables.set('run', String(Date.now()));",
+                  "pm.collectionVariables.set('today', new Date().toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + co token', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('staff_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login admin",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/auth/login",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{admin_username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{admin_password}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + co token', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('admin_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login doc gia",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/auth/login",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{reader_username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{reader_password}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + co token', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('reader_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia - lay reader_id (me)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/auth/me",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('own_reader_id', pm.response.json().reader_id);",
+                  "pm.test(\"tai khoan doc gia co ho so ban doc\", () => {",
+                  "    pm.expect(pm.response.json().reader_id).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Ho so ban doc (thu thu)",
+      "item": [
+        {
+          "name": "Lap ho so (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Bạn Đọc Postman\",\n  \"date_of_birth\": \"2004-03-15\",\n  \"gender\": \"FEMALE\",\n  \"id_number\": \"{{id_number}}\",\n  \"phone\": \"0901234567\",\n  \"email\": \"pm{{run}}@example.vn\",\n  \"reader_type\": \"STUDENT\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('id_number', '0' + pm.collectionVariables.get('run').slice(-11));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('test_reader_id', pm.response.json().id);",
+                  "pm.test(\"chua co the\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.cards).to.eql([]);",
+                  "    pm.expect(j.active_card).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CCCD trung (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Trung CCCD\",\n  \"id_number\": \"{{id_number}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 id_number_taken', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('id_number_taken');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gan tai khoan da co ho so (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Trung tai khoan\",\n  \"user_id\": 4\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 user_already_linked', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('user_already_linked');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tai khoan khong ton tai (404)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Sai tai khoan\",\n  \"user_id\": 999999\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 user_not_found', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql('user_not_found');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ngay sinh tuong lai (422)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Tuong lai\",\n  \"date_of_birth\": \"2999-01-01\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SDT sai dinh dang (422)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Sai SDT\",\n  \"phone\": \"abc\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tim theo CCCD",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers?q={{id_number}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"tim dung 1 nguoi\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.total).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Loc khong co the hop le",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers?has_valid_card=false&size=100",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"ban doc moi nam trong danh sach\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.items.map(r => r.id)).to.include(Number(pm.collectionVariables.get('test_reader_id')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sua dia chi (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/api/readers/{{test_reader_id}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"address\": \"1 Lê Lợi, Q1\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"doi dia chi, giu ten\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.address).to.eql('1 Lê Lợi, Q1');",
+                  "    pm.expect(j.full_name).to.include('Postman');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sua full_name null (422)",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/api/readers/{{test_reader_id}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": null\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ban doc khong ton tai (404)",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/api/readers/999999999",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"address\": \"x\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. The thu vien (thu thu)",
+      "item": [
+        {
+          "name": "Tu cach muon khi chua co the",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers/{{test_reader_id}}/eligibility",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"eligible = false, reason = no_card\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.eligible).to.be.false;",
+                  "    pm.expect(j.reason).to.eql('no_card');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PDF khi chua co the (404)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers/{{test_reader_id}}/card.pdf",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 no_card', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql('no_card');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cap the (201, so the tu sinh)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers/{{test_reader_id}}/cards",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('card_id', pm.response.json().id);",
+                  "pm.test(\"ACTIVE, TC-xxxx, con hieu luc\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql('ACTIVE');",
+                  "    pm.expect(j.card_number).to.match(/^TC-\\d{4,}$/);",
+                  "    pm.expect(j.is_valid).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cap the lan 2 (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers/{{test_reader_id}}/cards",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 active_card_exists', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('active_card_exists');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ngay het han qua khu (422)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers/{{test_reader_id}}/cards",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expiry_date\": \"2020-01-01\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tu cach muon sau khi cap the",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers/{{test_reader_id}}/eligibility",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"eligible + reader_type de tra chinh sach\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.eligible).to.be.true;",
+                  "    pm.expect(j.reader_type).to.eql('STUDENT');",
+                  "    pm.expect(j.card_id).to.eql(Number(pm.collectionVariables.get('card_id')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khoa the",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers/cards/{{card_id}}/status",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"LOCKED\",\n  \"notes\": \"Vi pham noi quy\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"LOCKED, khong con hieu luc\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql('LOCKED');",
+                  "    pm.expect(j.is_valid).to.be.false;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tu cach muon khi the bi khoa",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers/{{test_reader_id}}/eligibility",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"card_locked\", () => {",
+                  "    pm.expect(pm.response.json().reason).to.eql('card_locked');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gia han the bi khoa (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers/cards/{{card_id}}/renew",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 card_not_renewable', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('card_not_renewable');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mo khoa",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers/cards/{{card_id}}/status",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"ACTIVE\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql('ACTIVE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gia han den 2030-12-31",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers/cards/{{card_id}}/renew",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expiry_date\": \"2030-12-31\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"han moi\", () => {",
+                  "    pm.expect(pm.response.json().expiry_date).to.eql('2030-12-31');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dat tay EXPIRED (422)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers/cards/{{card_id}}/status",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"EXPIRED\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh sach the",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers/{{test_reader_id}}/cards",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"1 the\", () => {",
+                  "    pm.expect(pm.response.json().length).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xuat the PDF",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers/{{test_reader_id}}/card.pdf",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"application/pdf\", () => {",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/pdf');",
+                  "    pm.expect(pm.response.headers.get('Content-Disposition')).to.include('the-thu-vien-TC-');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chi tiet ho so kem the",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers/{{test_reader_id}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"active_card = the vua cap\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.active_card.id).to.eql(Number(pm.collectionVariables.get('card_id')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Doc gia (READER)",
+      "item": [
+        {
+          "name": "Ho so cua toi (/me)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers/me",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"dung ho so cua minh\", () => {",
+                  "    pm.expect(pm.response.json().id).to.eql(Number(pm.collectionVariables.get('own_reader_id')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem ho so cua minh theo id",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers/{{own_reader_id}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tu cach muon cua minh",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers/{{own_reader_id}}/eligibility",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tai the PDF cua minh",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers/{{own_reader_id}}/card.pdf",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem ho so nguoi khac (403)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers/{{test_reader_id}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tai the PDF nguoi khac (403)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers/{{test_reader_id}}/card.pdf",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tim ban doc (403)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lap ho so (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"x\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cap the (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers/{{own_reader_id}}/cards",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khong token (401)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/readers/me",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 not_authenticated', () => {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().code).to.eql('not_authenticated');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "admin_username",
+      "value": "admin",
+      "type": "string"
+    },
+    {
+      "key": "admin_password",
+      "value": "Admin@12345",
+      "type": "string"
+    },
+    {
+      "key": "staff_username",
+      "value": "thuthu01",
+      "type": "string"
+    },
+    {
+      "key": "staff_password",
+      "value": "Thuvien@123",
+      "type": "string"
+    },
+    {
+      "key": "reader_username",
+      "value": "docgia01",
+      "type": "string"
+    },
+    {
+      "key": "reader_password",
+      "value": "Thuvien@123",
+      "type": "string"
+    },
+    {
+      "key": "admin_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "staff_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reader_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "own_reader_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "run",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "today",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "test_reader_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "id_number",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "card_id",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}

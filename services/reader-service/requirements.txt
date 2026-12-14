@@ -9,3 +9,4 @@ aiomysql==0.3.2
 pyjwt[crypto]==2.14.0
 httpx==0.28.1
 aio-pika==10.0.1
+reportlab==5.0.1

@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.api.v1.deps import PaymentServiceDep, StaffUser
-from app.models.payment import PaymentMethod
+from app.enums import PaymentMethod
 from app.schemas.fine import PaymentFilter, PaymentPage
 from common.pagination import PageParams
 

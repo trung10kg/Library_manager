@@ -1,4 +1,8 @@
 from fastapi import APIRouter
 
-# Router goc cua auth-service. Phase 2 gan cac router con vao day.
+from app.api.v1 import auth, users
+
+# Router goc cua auth-service, mount duoi /api/auth trong main.py.
 router = APIRouter()
+router.include_router(auth.router)
+router.include_router(users.router)

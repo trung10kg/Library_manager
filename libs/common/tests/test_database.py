@@ -72,7 +72,8 @@ async def test_schema_va_seed_da_nap(engine):
                 )
             )
         ).scalar_one()
-        assert tables == 20
+        # 20 bang nen + refresh_tokens (migration 06) + processed_events (09).
+        assert tables == 22
 
         # Trigger va view cung phai co - day la ly do phai nap qua client
         # mysql chu khong qua metadata.create_all().
@@ -84,7 +85,8 @@ async def test_schema_va_seed_da_nap(engine):
                 )
             )
         ).scalar_one()
-        assert triggers == 6
+        # 6 trigger nen - 2 trigger loan_items bi bo o migration 09.
+        assert triggers == 4
 
         views = (
             await conn.execute(
@@ -114,3 +116,45 @@ async def test_datetime_doc_len_la_naive_va_as_utc_gan_lai_mui(engine):
 
     assert value.tzinfo is None, "MySQL tra ve naive - dung as_utc() truoc khi dua ra schema"
     assert as_utc(value).tzinfo is not None
+
+
+@requires_mysql
+async def test_migration_da_ap_dung(engine):
+    """load_schema chay ca db/06+ nen DB test giong library_db sau db-migrate."""
+    async with engine.connect() as conn:
+        unique = (
+            await conn.execute(
+                text(
+                    "SELECT 1 - non_unique FROM information_schema.statistics "
+                    "WHERE table_schema = DATABASE() AND table_name = 'readers' "
+                    "AND index_name = 'ux_readers_user'"
+                )
+            )
+        ).scalar_one()
+        assert unique == 1
+
+        cols = (
+            await conn.execute(
+                text(
+                    "SELECT GROUP_CONCAT(column_name ORDER BY ordinal_position) "
+                    "FROM information_schema.columns "
+                    "WHERE table_schema = DATABASE() AND table_name = 'refresh_tokens'"
+                )
+            )
+        ).scalar_one()
+        assert cols == "id,user_id,jti,token_hash,expires_at,revoked_at,replaced_by,created_at"
+
+
+@requires_mysql
+async def test_rollback_db_hoan_tac_ca_commit(engine):
+    """Service goi commit() trong test van khong de lai dau vet."""
+    from common.testing import rollback_db
+
+    async with rollback_db(engine) as db:
+        await db.execute("UPDATE books SET title = 'TAM THOI' WHERE id = 1")
+        await db.commit()
+        assert await db.fetch_value("SELECT title FROM books WHERE id = 1") == "TAM THOI"
+
+    async with engine.connect() as conn:
+        title = (await conn.execute(text("SELECT title FROM books WHERE id = 1"))).scalar_one()
+    assert title != "TAM THOI"

@@ -5,10 +5,9 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from sqlalchemy import func, select
 from tests.seed_ids import CLEAN_READER_ID, LIBRARIAN_ID, READER_ID
 
-from app.models import FineStatus, Payment
+from app.enums import FineStatus
 from common.security import Role
 
 URL = "/api/billing/fines"
@@ -186,7 +185,7 @@ async def test_lap_phat_du_lieu_sai_422(client, staff, overrides):
 # --- Nop tien ---------------------------------------------------------------
 
 
-async def test_nop_mot_phan_van_unpaid(client, session, staff, make_fine):
+async def test_nop_mot_phan_van_unpaid(client, db, staff, make_fine):
     fine = await make_fine(amount="50000")
 
     resp = await client.post(
@@ -215,7 +214,7 @@ async def test_nop_du_thi_chuyen_paid(client, staff, make_fine):
     assert len(body["payments"]) == 2
 
 
-async def test_nop_vuot_so_con_no_409(client, session, staff, make_fine):
+async def test_nop_vuot_so_con_no_409(client, db, staff, make_fine):
     fine = await make_fine(amount="50000")
 
     resp = await client.post(
@@ -224,7 +223,9 @@ async def test_nop_vuot_so_con_no_409(client, session, staff, make_fine):
 
     assert resp.status_code == 409
     assert resp.json()["code"] == "payment_exceeds_remaining"
-    count = await session.scalar(select(func.count()).where(Payment.fine_id == fine.id))
+    count = await db.fetch_value(
+        "SELECT COUNT(*) FROM payments WHERE fine_id = :id", {"id": fine.id}
+    )
     assert count == 0
 
 
@@ -260,8 +261,7 @@ async def test_hai_thu_thu_nop_cung_luc_khong_nop_du(real_env, staff):
     )
 
     assert sorted(r.status_code for r in responses) == [201, 409]
-    async with real_env.factory() as s:
-        paid = await s.scalar(select(func.sum(Payment.amount)).where(Payment.fine_id == fine.id))
+    paid = await real_env.paid_total(fine.id)
     assert str(paid) == "30000.00"
 
 

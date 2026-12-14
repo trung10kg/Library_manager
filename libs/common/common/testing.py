@@ -20,11 +20,12 @@ import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from common.datetime_utils import utc_now
 from common.security import ALGORITHM, ISSUER, TOKEN_TYPE_ACCESS, Role
+from common.sql import SqlDb
 
 # Ten database trong db/*.sql. load_schema thay bang ten DB test.
 SOURCE_DB_NAME = "library_db"
@@ -177,24 +178,16 @@ def create_test_engine(database_url: str) -> AsyncEngine:
 
 
 @asynccontextmanager
-async def rollback_session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
-    """Session tu hoan tac: moi test de lai DB y nhu truoc.
+async def rollback_db(engine: AsyncEngine) -> AsyncIterator[SqlDb]:
+    """SqlDb tu hoan tac: moi test de lai DB y nhu truoc.
 
-    Mo mot transaction ngoai roi gan session vao do voi che do savepoint:
-    service goi commit() thi chi la release savepoint, ket thuc test thi
-    rollback transaction ngoai. Khong dung cho test can nhieu connection that
-    chay song song (test race) - savepoint khong chia se giua cac connection.
+    Service goi commit() thi chi release savepoint; het test rollback transaction
+    ngoai. Khong dung cho test race (savepoint khong chia se giua connection).
     """
     async with engine.connect() as conn:
         outer = await conn.begin()
-        session = AsyncSession(
-            bind=conn,
-            expire_on_commit=False,
-            join_transaction_mode="create_savepoint",
-        )
         try:
-            yield session
+            yield SqlDb(conn, savepoint=True)
         finally:
-            await session.close()
             if outer.is_active:
                 await outer.rollback()

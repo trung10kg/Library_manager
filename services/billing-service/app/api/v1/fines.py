@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, status
 
 from app.api.v1.deps import AdminUser, AnyUser, FineServiceDep, StaffUser
-from app.models.fine import FineStatus, FineType
+from app.enums import FineStatus, FineType
 from app.schemas.fine import FineCreate, FineDetailOut, FineOut, PaymentCreate, WaiveIn
 from common.pagination import Page, PageParams
 

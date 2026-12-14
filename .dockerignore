@@ -1,0 +1,15 @@
+.git
+.gitignore
+.claude
+.venv
+.pytest_cache
+.ruff_cache
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+**/tests
+db
+keys
+.env
+README.md
+task.py

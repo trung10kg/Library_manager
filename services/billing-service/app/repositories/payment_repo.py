@@ -3,10 +3,9 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import text
 
-from app.models.payment import Payment
+from common.sql import Row, SqlDb
 
 _PAYMENT_COLUMNS = (
     "payments.id, payments.fine_id, payments.amount, payments.paid_at, payments.method, "
@@ -15,18 +14,41 @@ _PAYMENT_COLUMNS = (
 
 _PAID_TOTAL = text("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE fine_id = :fine_id")
 
+_INSERT = text(
+    "INSERT INTO payments (fine_id, amount, method, staff_id, notes) "
+    "VALUES (:fine_id, :amount, :method, :staff_id, :notes)"
+)
+
 
 class PaymentRepository:
-    """Truy van bang payments. Khong chua nghiep vu, khong raise HTTP."""
+    """Truy van bang payments. SQL thuan, ket qua la dict. Khong nghiep vu, khong raise HTTP."""
 
-    def __init__(self, session: AsyncSession) -> None:
-        self.session = session
+    def __init__(self, db: SqlDb) -> None:
+        self.db = db
 
-    def add(self, payment: Payment) -> None:
-        self.session.add(payment)
+    async def insert(
+        self,
+        *,
+        fine_id: int,
+        amount: Decimal,
+        method: str,
+        staff_id: int | None,
+        notes: str | None,
+    ) -> int:
+        """INSERT mot lan nop tien, tra ve id moi. staff_id khong ton tai -> IntegrityError."""
+        return await self.db.insert(
+            _INSERT,
+            {
+                "fine_id": fine_id,
+                "amount": amount,
+                "method": method,
+                "staff_id": staff_id,
+                "notes": notes,
+            },
+        )
 
     async def paid_total(self, fine_id: int) -> Decimal:
-        return Decimal(await self.session.scalar(_PAID_TOTAL, {"fine_id": fine_id}) or 0)
+        return Decimal(await self.db.fetch_value(_PAID_TOTAL, {"fine_id": fine_id}) or 0)
 
     async def search(
         self,
@@ -38,7 +60,7 @@ class PaymentRepository:
         reader_id: int | None,
         offset: int,
         limit: int,
-    ) -> tuple[list[Payment], int, Decimal]:
+    ) -> tuple[list[Row], int, Decimal]:
         """(trang ket qua, tong so dong, tong tien cua moi dong khop).
 
         paid_from bao gom, paid_before khong bao gom - [paid_from, paid_before).
@@ -63,19 +85,15 @@ class PaymentRepository:
         where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
         source = "payments JOIN fines ON fines.id = payments.fine_id"
 
-        summary = (
-            await self.session.execute(
-                text(f"SELECT COUNT(*), COALESCE(SUM(payments.amount), 0) FROM {source} {where}"),
-                params,
-            )
-        ).one()
-
-        page_sql = text(
-            f"SELECT {_PAYMENT_COLUMNS} FROM {source} {where} "
-            "ORDER BY payments.paid_at DESC, payments.id DESC LIMIT :limit OFFSET :offset"
+        summary = await self.db.fetch_one(
+            f"SELECT COUNT(*) AS n, COALESCE(SUM(payments.amount), 0) AS total "
+            f"FROM {source} {where}",
+            params,
         )
-        result = await self.session.execute(
-            select(Payment).from_statement(page_sql),
+        assert summary is not None  # COUNT/SUM luon tra mot dong
+        rows = await self.db.fetch_all(
+            f"SELECT {_PAYMENT_COLUMNS} FROM {source} {where} "
+            "ORDER BY payments.paid_at DESC, payments.id DESC LIMIT :limit OFFSET :offset",
             {**params, "limit": limit, "offset": offset},
         )
-        return list(result.scalars()), int(summary[0]), Decimal(summary[1])
+        return rows, int(summary["n"]), Decimal(summary["total"])

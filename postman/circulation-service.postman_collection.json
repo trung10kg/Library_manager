@@ -1,0 +1,2206 @@
+{
+  "info": {
+    "name": "Library - circulation-service",
+    "description": "API /api/circulation qua gateway: muon, tra, gia han, dat cho, chinh sach, bao cao.\n\nCan CA 5 service + RabbitMQ dang chay (python task.py dev): circulation goi reader / billing / catalog, va billing tu lap phat qua RabbitMQ.\n\nChay ca collection bang Runner theo dung thu tu. Folder 1 tu tao 1 dau sach, 3 ban sao, 3 ban doc ('Postman A/B/C') nen chay lai bao nhieu lan cung duoc.\n\nLuu y: moi lan chay tao that trong library_db cac phieu muon, dat cho va 1 khoan phat LOST (da nop du).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{staff_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "0. Dang nhap (chay truoc)",
+      "item": [
+        {
+          "name": "Login thu thu",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/auth/login",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{staff_username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{staff_password}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Hau to rieng moi lan chay cho cot UNIQUE (ma vach...). Ten hien thi khong dung.",
+                  "pm.collectionVariables.set('run', String(Date.now()));",
+                  "pm.collectionVariables.set('today', new Date().toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + co token', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('staff_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login admin",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/auth/login",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{admin_username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{admin_password}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + co token', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('admin_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login doc gia",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/auth/login",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{reader_username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{reader_password}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + co token', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('reader_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia - lay reader_id (me)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/auth/me",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('own_reader_id', pm.response.json().reader_id);",
+                  "pm.test(\"tai khoan doc gia co ho so ban doc\", () => {",
+                  "    pm.expect(pm.response.json().reader_id).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Chuan bi du lieu (qua catalog + reader)",
+      "item": [
+        {
+          "name": "Tao dau sach test",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/books",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Sách Lưu Thông Postman\",\n  \"category_id\": 13\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('book_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nhap ban sao 1",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/books/{{book_id}}/copies",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"barcode\": \"PMC-{{run}}-1\",\n  \"price\": \"150000\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('copy1', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nhap ban sao 2",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/books/{{book_id}}/copies",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"barcode\": \"PMC-{{run}}-2\",\n  \"price\": \"150000\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('copy2', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nhap ban sao 3",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalog/books/{{book_id}}/copies",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"barcode\": \"PMC-{{run}}-3\",\n  \"price\": \"150000\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('copy3', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tao ban doc A",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Postman A\",\n  \"reader_type\": \"STUDENT\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('reader_a', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cap the cho A",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers/{{reader_a}}/cards",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tao ban doc B",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Postman B\",\n  \"reader_type\": \"STUDENT\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('reader_b', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cap the cho B",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers/{{reader_b}}/cards",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tao ban doc C (chua co the)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/readers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Postman C (chua co the)\",\n  \"reader_type\": \"STUDENT\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('reader_c', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Tao rieng 1 dau sach (3 ban sao, gia 150000) va 3 ban doc sinh vien de khong dung du lieu co san."
+    },
+    {
+      "name": "2. Chinh sach muon",
+      "item": [
+        {
+          "name": "Danh sach chinh sach (doc gia xem duoc)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/circulation/policies",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json().find(p => p.reader_type === 'STUDENT');",
+                  "pm.collectionVariables.set('student_days', s.loan_period_days);",
+                  "pm.collectionVariables.set('student_renew_days', s.renewal_period_days);",
+                  "pm.collectionVariables.set('student_max', s.max_loan_items);",
+                  "pm.test(\"co chinh sach STUDENT dang ap dung\", () => {",
+                  "    pm.expect(s.is_active).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Thu thu sua chinh sach (403)",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/api/circulation/policies/1",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"max_loan_items\": 9\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Muon sach",
+      "item": [
+        {
+          "name": "A muon ban 1 + 2 (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/loans",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": {{reader_a}},\n  \"copy_ids\": [\n    {{copy1}},\n    {{copy2}}\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "    const j = pm.response.json();",
+                  "    pm.collectionVariables.set('loan_id', j.id);",
+                  "    pm.collectionVariables.set('item1_id', j.items[0].id);",
+                  "    pm.collectionVariables.set('item2_id', j.items[1].id);",
+                  "}",
+                  "pm.test(\"phieu OPEN, han tra = hom nay + so ngay cua chinh sach\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql('OPEN');",
+                  "    const due = new Date(Date.parse(pm.collectionVariables.get('today')) + Number(pm.collectionVariables.get('student_days')) * 86400000).toISOString().slice(0, 10);",
+                  "    pm.expect(j.items.map(i => i.due_date)).to.eql([due, due]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "catalog: ban 1 = ON_LOAN",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalog/copies/{{copy1}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"trang thai ON_LOAN\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql('ON_LOAN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B muon ban 1 dang duoc muon (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/loans",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": {{reader_b}},\n  \"copy_ids\": [\n    {{copy1}}\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 copy_not_available', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('copy_not_available');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "C chua co the (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/loans",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": {{reader_c}},\n  \"copy_ids\": [\n    {{copy3}}\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 card_invalid', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('card_invalid');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vuot gioi han so cuon (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/loans",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": {{reader_a}},\n  \"copy_ids\": {{too_many}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Dang muon 2 + muon them (toi da - 1) > toi da.",
+                  "const n = Number(pm.collectionVariables.get('student_max')) - 1;",
+                  "pm.collectionVariables.set('too_many', JSON.stringify(Array.from({length: n}, (_, i) => 900000000 + i)));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 loan_limit_reached', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('loan_limit_reached');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "copy_ids trung (422)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/loans",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": {{reader_a}},\n  \"copy_ids\": [\n    {{copy3}},\n    {{copy3}}\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia tu muon (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/loans",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": {{reader_a}},\n  \"copy_ids\": [\n    {{copy3}}\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh sach phieu cua A",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/circulation/loans?reader_id={{reader_a}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"1 phieu, 2 cuon\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.total).to.eql(1);",
+                  "    pm.expect(j.items[0].items.length).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chi tiet phieu",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/circulation/loans/{{loan_id}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Gia han",
+      "item": [
+        {
+          "name": "Gia han ban 1 lan 1",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/loan-items/{{item1_id}}/renew",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"han moi = han cu + so ngay gia han\", () => {",
+                  "    const j = pm.response.json();",
+                  "    const old = Date.parse(j.renewal.old_due_date), nw = Date.parse(j.renewal.new_due_date);",
+                  "    pm.expect((nw - old) / 86400000).to.eql(Number(pm.collectionVariables.get('student_renew_days')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gia han lap lai toi khi het luot (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/loan-items/{{item1_id}}/renew",
+            "header": [],
+            "description": "Gui lien tiep cho toi khi 409 - so luot tuy chinh sach."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Chinh sach sinh vien co the cho >1 lan: lap lai request nay toi khi het luot.",
+                  "if (pm.response.code === 200 && pm.response.json().renewals_left >= 0) {",
+                  "    pm.test('con luot -> 200', () => pm.response.to.have.status(200));",
+                  "    if (pm.response.json().renewals_left > 0) pm.execution.setNextRequest(pm.info.requestName);",
+                  "    else pm.execution.setNextRequest('Het luot gia han (409)');",
+                  "} else { pm.test('409 renew_not_allowed', () => pm.expect(pm.response.json().code).to.eql('renew_not_allowed')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Het luot gia han (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/loan-items/{{item1_id}}/renew",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 renew_not_allowed', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('renew_not_allowed');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Dat cho",
+      "item": [
+        {
+          "name": "B dat cho khi sach con tren ke (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/reservations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"book_id\": {{book_id}},\n  \"reader_id\": {{reader_b}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 book_available', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('book_available');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A muon not ban 3 -> het sach (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/loans",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": {{reader_a}},\n  \"copy_ids\": [\n    {{copy3}}\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('loan2_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B dat cho (201, PENDING)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/reservations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"book_id\": {{book_id}},\n  \"reader_id\": {{reader_b}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('reservation_id', pm.response.json().id);",
+                  "pm.test(\"PENDING, dung dau hang\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql('PENDING');",
+                  "    pm.expect(j.queue_position).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B dat trung (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/reservations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"book_id\": {{book_id}},\n  \"reader_id\": {{reader_b}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 already_reserved', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('already_reserved');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gia han khi co nguoi cho (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/loan-items/{{item2_id}}/renew",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 renew_not_allowed', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('renew_not_allowed');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Thu thu dat ho khong gui reader_id (422)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/reservations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"book_id\": {{book_id}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Tra sach, giu cho, phat tu dong",
+      "item": [
+        {
+          "name": "A tra ban 2 -> giu cho B",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/returns",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"copy_id\": {{copy2}},\n  \"condition\": \"GOOD\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"giu cho reservation cua B, phieu PARTIAL, khong tre\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.held_for_reservation_id).to.eql(Number(pm.collectionVariables.get('reservation_id')));",
+                  "    pm.expect(j.loan_status).to.eql('PARTIAL');",
+                  "    pm.expect(j.days_late).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "catalog: ban 2 = RESERVED",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalog/copies/{{copy2}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"trang thai RESERVED\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql('RESERVED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dat cho cua B -> READY",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/circulation/reservations/{{reservation_id}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"READY, giu dung ban 2, co han lay\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql('READY');",
+                  "    pm.expect(j.copy_id).to.eql(Number(pm.collectionVariables.get('copy2')));",
+                  "    pm.expect(j.expires_at).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A muon ban dang giu cho B (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/loans",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": {{reader_a}},\n  \"copy_ids\": [\n    {{copy2}}\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 copy_not_available', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('copy_not_available');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B muon ban dang giu cho minh (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/loans",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": {{reader_b}},\n  \"copy_ids\": [\n    {{copy2}}\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dat cho cua B -> FULFILLED",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/circulation/reservations/{{reservation_id}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"FULFILLED\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql('FULFILLED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tra ban khong dang muon (404)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/returns",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"copy_id\": 999999999\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 no_open_loan', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql('no_open_loan');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A bao mat ban 3",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/returns",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"copy_id\": {{copy3}},\n  \"condition\": \"LOST\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"phat mat = gia ban sao, phieu 2 CLOSED\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.lost_fine).to.eql('150000.00');",
+                  "    pm.expect(j.loan_status).to.eql('CLOSED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "catalog: ban 3 = LOST",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalog/copies/{{copy3}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"trang thai LOST\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql('LOST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "billing tu lap phat LOST cho A (qua RabbitMQ)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/fines?reader_id={{reader_a}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Doi billing nhan event qua RabbitMQ.",
+                  "setTimeout(() => {}, 2000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const lost = pm.response.json().items.find(f => f.fine_type === 'LOST');",
+                  "if (lost) pm.collectionVariables.set('lost_fine_id', lost.id);",
+                  "pm.test(\"co khoan LOST 150000 UNPAID\", () => {",
+                  "    pm.expect(lost, 'chua thay khoan phat - RabbitMQ/billing consumer co chay?').to.be.an('object');",
+                  "    pm.expect(lost.amount).to.eql('150000.00');",
+                  "    pm.expect(lost.status).to.eql('UNPAID');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A con no -> muon bi chan (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/loans",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": {{reader_a}},\n  \"copy_ids\": [\n    {{copy2}}\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 outstanding_fines', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('outstanding_fines');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nop du tien phat (billing)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/billing/fines/{{lost_fine_id}}/payments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"150000\",\n  \"method\": \"CASH\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test(\"PAID\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql('PAID');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A tra ban 1 -> phieu 1 CLOSED",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/returns",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"copy_id\": {{copy1}},\n  \"condition\": \"GOOD\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"CLOSED\", () => {",
+                  "    pm.expect(pm.response.json().loan_status).to.eql('CLOSED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B tra ban 2",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/returns",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"copy_id\": {{copy2}},\n  \"condition\": \"GOOD\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "catalog: ban 1 = AVAILABLE",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalog/copies/{{copy1}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"trang thai AVAILABLE\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql('AVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Huy dat cho, het han giu",
+      "item": [
+        {
+          "name": "A muon ban 1 + 2 -> het sach",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/loans",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": {{reader_a}},\n  \"copy_ids\": [\n    {{copy1}},\n    {{copy2}}\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia tu dat cho cho minh (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/reservations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"book_id\": {{book_id}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('my_reservation_id', pm.response.json().id);",
+                  "pm.test(\"reader_id lay tu token\", () => {",
+                  "    pm.expect(pm.response.json().reader_id).to.eql(Number(pm.collectionVariables.get('own_reader_id')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia dat ho nguoi khac (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/reservations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"book_id\": {{book_id}},\n  \"reader_id\": {{reader_b}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia xem dat cho cua minh",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/circulation/reservations",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"chi thay cua minh\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.items.every(r => r.reader_id === Number(pm.collectionVariables.get('own_reader_id')))).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia tu huy luot PENDING (200)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/reservations/{{my_reservation_id}}/cancel",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"CANCELLED\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql('CANCELLED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Huy lan 2 (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/reservations/{{my_reservation_id}}/cancel",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 reservation_closed', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('reservation_closed');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B dat cho (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/reservations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"book_id\": {{book_id}},\n  \"reader_id\": {{reader_b}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('reservation2_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia huy luot cua nguoi khac (404)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/reservations/{{reservation2_id}}/cancel",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A tra ban 1 -> giu cho B",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/returns",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"copy_id\": {{copy1}},\n  \"condition\": \"GOOD\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"giu cho B\", () => {",
+                  "    pm.expect(pm.response.json().held_for_reservation_id).to.eql(Number(pm.collectionVariables.get('reservation2_id')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Thu thu huy luot READY -> ban sao ve ke",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/reservations/{{reservation2_id}}/cancel",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"CANCELLED\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql('CANCELLED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "catalog: ban 1 = AVAILABLE",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalog/copies/{{copy1}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"trang thai AVAILABLE\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql('AVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quet luot giu qua han",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/reservations/expire",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"tra ve so luot\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j).to.have.keys('expired', 'handed_over', 'released');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia quet het han (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/reservations/expire",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A tra ban 2 (don dep)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/circulation/returns",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"copy_id\": {{copy2}},\n  \"condition\": \"GOOD\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. Bao cao, quyen doc gia",
+      "item": [
+        {
+          "name": "Bao cao qua han",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/circulation/reports/overdue?size=100",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"moi dong qua han >= 1 ngay, tien = ngay x muc phat\", () => {",
+                  "    const j = pm.response.json();",
+                  "    j.items.forEach(i => { pm.expect(i.days_overdue).to.be.at.least(1);",
+                  "        pm.expect(Number(i.estimated_fine)).to.eql(i.days_overdue * Number(i.fine_per_day)); });",
+                  "    pm.expect(j.total_estimated_fine).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bao cao qua han (doc gia - 403)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/circulation/reports/overdue",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia xem phieu cua minh",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/circulation/loans",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test(\"chi phieu cua minh\", () => {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.items.every(l => l.reader_id === Number(pm.collectionVariables.get('own_reader_id')))).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia xem phieu cua A (404)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/circulation/loans/{{loan_id}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khong token (401)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/circulation/loans",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 not_authenticated', () => {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().code).to.eql('not_authenticated');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "admin_username",
+      "value": "admin",
+      "type": "string"
+    },
+    {
+      "key": "admin_password",
+      "value": "Admin@12345",
+      "type": "string"
+    },
+    {
+      "key": "staff_username",
+      "value": "thuthu01",
+      "type": "string"
+    },
+    {
+      "key": "staff_password",
+      "value": "Thuvien@123",
+      "type": "string"
+    },
+    {
+      "key": "reader_username",
+      "value": "docgia01",
+      "type": "string"
+    },
+    {
+      "key": "reader_password",
+      "value": "Thuvien@123",
+      "type": "string"
+    },
+    {
+      "key": "admin_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "staff_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reader_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "own_reader_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "run",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "today",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "book_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "copy1",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "copy2",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "copy3",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reader_a",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reader_b",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reader_c",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "student_days",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "student_renew_days",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "student_max",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "too_many",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "loan_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "loan2_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "item1_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "item2_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reservation_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reservation2_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "my_reservation_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "lost_fine_id",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}

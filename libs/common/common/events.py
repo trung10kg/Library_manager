@@ -134,15 +134,23 @@ class BaseConsumer:
 
     async def _on_message(self, message: aio_pika.abc.AbstractIncomingMessage) -> None:
         # requeue=False: loi thi vao DLQ, khong quay vong.
-        async with message.process(requeue=False):
-            envelope = EventEnvelope.from_bytes(message.body)
-            handler = self._handlers.get(envelope.type)
-            if handler is None:
-                logger.warning(
-                    "%s: khong co handler cho %s, bo qua", self.queue_name, envelope.type
-                )
-                return
-            await handler(envelope)
+        try:
+            async with message.process(requeue=False):
+                envelope = EventEnvelope.from_bytes(message.body)
+                handler = self._handlers.get(envelope.type)
+                if handler is None:
+                    logger.warning(
+                        "%s: khong co handler cho %s, bo qua", self.queue_name, envelope.type
+                    )
+                    return
+                await handler(envelope)
+        except Exception:
+            # message.process da reject -> message nam o DLQ. Khong nem tiep: aio-pika
+            # chay ham nay trong task rieng, nem ra chi thanh "Task exception was
+            # never retrieved" va che mat thong tin. Consumer van nghe message sau.
+            logger.exception(
+                "%s: xu ly message that bai, da chuyen vao %s", self.queue_name, self.dlq_name
+            )
 
     async def stop(self) -> None:
         if self._conn is not None:

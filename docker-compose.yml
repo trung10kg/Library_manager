@@ -1,0 +1,146 @@
+name: library-system
+
+# MySQL KHONG co o day: dung ban cai san tren may host (127.0.0.1:3306).
+# Container noi toi no qua host.docker.internal.
+#
+# Hai cach chay:
+#   python task.py dev   - 5 service chay bang uvicorn tren host (mac dinh).
+#                          Compose chi dung rabbitmq + gateway.
+#   python task.py up    - 5 service chay trong container (profile "full").
+#                          Can user MySQL host '%': xem task.py db-grant.
+
+x-service-base: &service-base
+  profiles: ["full"]
+  restart: unless-stopped
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  depends_on:
+    rabbitmq:
+      condition: service_healthy
+  healthcheck:
+    test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)
+    interval: 10s
+    timeout: 5s
+    retries: 5
+    start_period: 15s
+
+x-service-env: &service-env
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+  JWT_PUBLIC_KEY_PATH: /run/keys/jwt_public.pem
+  DATABASE_URL: mysql+aiomysql://${MYSQL_USER}:${MYSQL_PASSWORD}@host.docker.internal:${MYSQL_PORT:-3306}/${MYSQL_DB}?charset=utf8mb4
+
+services:
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_UI_PORT:-15672}:15672"
+    volumes:
+      - rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  gateway:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_PORT:-8000}:80"
+    volumes:
+      - ./gateway/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./gateway/docs.html:/usr/share/nginx/html/docs.html:ro
+    environment:
+      # Mac dinh tro ve service chay tren host (che do dev).
+      # task.py up doi sang ten container.
+      UPSTREAM_AUTH: ${UPSTREAM_AUTH:-host.docker.internal:8001}
+      UPSTREAM_CATALOG: ${UPSTREAM_CATALOG:-host.docker.internal:8002}
+      UPSTREAM_READER: ${UPSTREAM_READER:-host.docker.internal:8003}
+      UPSTREAM_CIRCULATION: ${UPSTREAM_CIRCULATION:-host.docker.internal:8004}
+      UPSTREAM_BILLING: ${UPSTREAM_BILLING:-host.docker.internal:8005}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  auth-service:
+    <<: *service-base
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    environment:
+      <<: *service-env
+      SERVICE_NAME: auth-service
+      JWT_PRIVATE_KEY_PATH: /run/keys/jwt_private.pem
+      ACCESS_TTL_MINUTES: ${ACCESS_TTL_MINUTES:-15}
+      REFRESH_TTL_DAYS: ${REFRESH_TTL_DAYS:-7}
+    volumes:
+      # Chi auth-service duoc thay private key.
+      - ./keys/jwt_public.pem:/run/keys/jwt_public.pem:ro
+      - ./keys/jwt_private.pem:/run/keys/jwt_private.pem:ro
+
+  catalog-service:
+    <<: *service-base
+    build:
+      context: .
+      dockerfile: services/catalog-service/Dockerfile
+    environment:
+      <<: *service-env
+      SERVICE_NAME: catalog-service
+    volumes:
+      - ./keys/jwt_public.pem:/run/keys/jwt_public.pem:ro
+
+  reader-service:
+    <<: *service-base
+    build:
+      context: .
+      dockerfile: services/reader-service/Dockerfile
+    environment:
+      <<: *service-env
+      SERVICE_NAME: reader-service
+    volumes:
+      - ./keys/jwt_public.pem:/run/keys/jwt_public.pem:ro
+
+  circulation-service:
+    <<: *service-base
+    build:
+      context: .
+      dockerfile: services/circulation-service/Dockerfile
+    environment:
+      <<: *service-env
+      SERVICE_NAME: circulation-service
+      # Goi service khac qua mang noi bo cua compose (cong 8000 trong container).
+      CATALOG_URL: http://catalog-service:8000/api/catalog
+      READER_URL: http://reader-service:8000/api/readers
+      BILLING_URL: http://billing-service:8000/api/billing
+      HOLD_DAYS: ${HOLD_DAYS:-3}
+    volumes:
+      - ./keys/jwt_public.pem:/run/keys/jwt_public.pem:ro
+
+  billing-service:
+    <<: *service-base
+    build:
+      context: .
+      dockerfile: services/billing-service/Dockerfile
+    environment:
+      <<: *service-env
+      SERVICE_NAME: billing-service
+    volumes:
+      - ./keys/jwt_public.pem:/run/keys/jwt_public.pem:ro
+
+volumes:
+  rabbitmqdata:

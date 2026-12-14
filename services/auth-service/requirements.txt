@@ -9,3 +9,9 @@ aiomysql==0.3.2
 pyjwt[crypto]==2.14.0
 httpx==0.28.1
 aio-pika==10.0.1
+
+# Chi auth-service can: hash mat khau argon2
+pwdlib[argon2]==0.3.1
+# Doc form cho POST /login (OAuth2PasswordRequestForm) - FastAPI bat buoc
+# co thu vien nay moi khai bao duoc route nhan form.
+python-multipart==0.0.32

@@ -1,4 +1,8 @@
 from fastapi import APIRouter
 
-# Router goc cua circulation-service. Phase 2 gan cac router con vao day.
+from app.api.v1 import loans, reservations
+
+# Router goc cua circulation-service, mount duoi /api/circulation trong main.py.
 router = APIRouter()
+router.include_router(loans.router)
+router.include_router(reservations.router)

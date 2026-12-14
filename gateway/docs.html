@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Library System – API</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css">
+  <style>
+    body { margin: 0; }
+    #status {
+      font-family: system-ui, sans-serif;
+      padding: 10px 20px;
+      background: #fff4e5;
+      color: #8a4b00;
+      border-bottom: 1px solid #f0c080;
+    }
+    #status[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <div id="status" hidden></div>
+  <div id="swagger-ui"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script>
+    // Trang docs chung o http://localhost:8000/docs.
+    //
+    // Gop OpenAPI cua 5 service ngay trong trinh duyet: nginx khong gop JSON
+    // duoc, con dung them mot service chi de lam viec nay thi khong dang.
+    // Service nao chua chay thi bo qua va bao o dau trang.
+
+    const SERVICES = [
+      { key: "auth", title: "Auth", prefix: "/api/auth" },
+      { key: "catalog", title: "Catalog", prefix: "/api/catalog" },
+      { key: "readers", title: "Reader", prefix: "/api/readers" },
+      { key: "circulation", title: "Circulation", prefix: "/api/circulation" },
+      { key: "billing", title: "Billing", prefix: "/api/billing" },
+    ];
+
+    const HTTP_METHODS = new Set(["get", "put", "post", "delete", "patch", "options", "head", "trace"]);
+
+    async function fetchSpec(svc) {
+      const resp = await fetch(`${svc.prefix}/openapi.json`, { cache: "no-store" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      return resp.json();
+    }
+
+    // Cac service co schema trung ten (HTTPValidationError, Page...). Gan tien
+    // to ten service de chung khong de len nhau khi gop.
+    function namespaceSchemas(spec, svc) {
+      const marker = '"#/components/schemas/';
+      const text = JSON.stringify(spec).split(marker).join(`${marker}${svc.key}.`);
+      const renamed = JSON.parse(text);
+      const schemas = (renamed.components && renamed.components.schemas) || {};
+      renamed.components = {
+        ...(renamed.components || {}),
+        schemas: Object.fromEntries(
+          Object.entries(schemas).map(([name, schema]) => [`${svc.key}.${name}`, schema]),
+        ),
+      };
+      return renamed;
+    }
+
+    function mergeSpecs(loaded) {
+      const merged = {
+        openapi: "3.1.0",
+        info: {
+          title: "Library System – toàn bộ API",
+          version: "1.0",
+          description: [
+            "Gộp từ 5 service, tất cả gọi qua gateway ở cổng 8000.",
+            "",
+            "Bấm **Authorize** rồi dán access token — một token dùng được cho mọi service.",
+            "",
+            "Docs riêng từng service: " +
+              SERVICES.map((s) => `[${s.title}](${s.prefix}/docs)`).join(" · "),
+          ].join("\n"),
+        },
+        paths: {},
+        tags: [],
+        components: { schemas: {}, securitySchemes: {} },
+      };
+      const seenTags = new Set();
+
+      for (const { svc, spec } of loaded) {
+        const s = namespaceSchemas(spec, svc);
+
+        for (const [path, item] of Object.entries(s.paths || {})) {
+          // Chi giu duong di qua gateway duoc.
+          if (!path.startsWith(`${svc.prefix}/`)) continue;
+
+          for (const [method, op] of Object.entries(item)) {
+            if (!HTTP_METHODS.has(method)) continue;
+            const tags = op.tags && op.tags.length ? op.tags : ["default"];
+            op.tags = tags.map((t) => `${svc.title} · ${t}`);
+            for (const tag of op.tags) {
+              if (!seenTags.has(tag)) {
+                seenTags.add(tag);
+                merged.tags.push({ name: tag });
+              }
+            }
+            // operationId trung giua cac service lam deep-link mo nham muc.
+            op.operationId = `${svc.key}__${op.operationId || method + path}`;
+          }
+          merged.paths[path] = item;
+        }
+
+        Object.assign(merged.components.schemas, (s.components && s.components.schemas) || {});
+        Object.assign(
+          merged.components.securitySchemes,
+          (s.components && s.components.securitySchemes) || {},
+        );
+      }
+      return merged;
+    }
+
+    async function main() {
+      const settled = await Promise.allSettled(SERVICES.map(fetchSpec));
+      const loaded = [];
+      const down = [];
+      settled.forEach((result, i) => {
+        if (result.status === "fulfilled") {
+          loaded.push({ svc: SERVICES[i], spec: result.value });
+        } else {
+          down.push(`${SERVICES[i].title} (${result.reason.message})`);
+        }
+      });
+
+      if (down.length) {
+        const status = document.getElementById("status");
+        status.textContent = `Không lấy được API của: ${down.join(", ")}. Service đó đã chạy chưa?`;
+        status.hidden = false;
+      }
+
+      SwaggerUIBundle({
+        spec: mergeSpecs(loaded),
+        dom_id: "#swagger-ui",
+        presets: [SwaggerUIBundle.presets.apis],
+        layout: "BaseLayout",
+        deepLinking: true,
+        docExpansion: "list",
+        filter: true,
+        persistAuthorization: true,
+      });
+    }
+
+    main();
+  </script>
+</body>
+</html>

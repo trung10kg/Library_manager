@@ -5,9 +5,10 @@ RabbitMQ. Chỉ có database và REST API, không có giao diện.
 
 Ba vai trò: `ADMIN`, `LIBRARIAN` (thủ thư), `READER` (bạn đọc).
 
-> Đã xong **Phase 2**: auth-service đầy đủ (đăng nhập, refresh token xoay
-> vòng, quản trị tài khoản). Catalog, reader, circulation, billing mới có
-> `/health` — nghiệp vụ đến ở Phase 3–4.
+> Đã đủ **5 service**. catalog, reader, circulation viết SQL thuần (không
+> ORM). billing tự lập phạt từ event của circulation qua RabbitMQ. Tài liệu
+> nghiệp vụ đầy đủ (kiến trúc, ERD, flow tương tác DB):
+> `docs/TAI_LIEU_NGHIEP_VU.docx`.
 
 ## Cần có sẵn
 
@@ -82,6 +83,73 @@ một token dùng cho cả 5 service.
 - Admin không tự khóa hay tự bỏ quyền ADMIN của mình được. Thao tác tạo/sửa
   tài khoản được ghi vào `audit_logs` (không bao giờ ghi mật khẩu).
 
+## API của billing-service
+
+| Method | Path | Quyền |
+|---|---|---|
+| GET | `/api/billing/fines` | đã đăng nhập — `?page&size&reader_id&status&fine_type`; READER chỉ thấy của mình |
+| GET | `/api/billing/fines/{id}` | đã đăng nhập — kèm lịch sử nộp tiền; khoản của người khác trả 404 cho READER |
+| POST | `/api/billing/fines` | thủ thư/admin — lập phạt thủ công |
+| POST | `/api/billing/fines/{id}/payments` | thủ thư/admin — `{amount, method, notes}` |
+| POST | `/api/billing/fines/{id}/waive` | ADMIN — `{reason}` |
+| GET | `/api/billing/readers/{reader_id}/outstanding` | đã đăng nhập — READER chỉ xem của mình |
+| GET | `/api/billing/payments` | thủ thư/admin — `?from_date&to_date&method&staff_id&reader_id`, kèm `total_amount` |
+
+- Một khoản phạt trả nhiều lần được; giữ `UNPAID` tới khi tổng nộp đủ thì tự
+  chuyển `PAID`. Nộp quá số còn nợ, hoặc nộp/miễn khoản đã `PAID`/`WAIVED`,
+  trả `409`.
+- Dòng `fines` bị khóa (`SELECT ... FOR UPDATE`) khi nộp hoặc miễn: hai thủ
+  thư thu tiền cùng lúc không làm nộp dư.
+- Miễn phạt ghi lý do và id người miễn vào `fines.notes` (schema không có cột
+  riêng). `remaining` của khoản `WAIVED` là 0.
+- Tiền trả về dạng chuỗi 2 chữ số thập phân (`"52000.00"`) để không mất độ
+  chính xác; gửi lên nhận cả số lẫn chuỗi.
+- `outstanding.has_outstanding` là thứ circulation dùng để từ chối cho mượn
+  (`outstanding_fines`).
+
+## API của catalog-service và reader-service
+
+Luồng xử lý, sơ đồ trạng thái, khóa dữ liệu và bảng mã lỗi:
+**[FLOW_CATALOG_READER.md](FLOW_CATALOG_READER.md)** (mục 6 có danh sách
+endpoint đầy đủ).
+
+- **catalog** (`/api/catalog`): tra cứu sách cho mọi người đã đăng nhập; thêm
+  / sửa / xóa sách, tác giả, NXB, danh mục (cây 3 cấp), kệ, bản sao cho thủ
+  thư. `POST /copies/{id}/checkout|checkin|hold|release` là hợp đồng cho
+  circulation — mỗi cái là một `UPDATE ... WHERE status IN (...)` nguyên tử.
+- **reader** (`/api/readers`): hồ sơ bạn đọc, thẻ thư viện (mỗi người tối đa
+  một thẻ `ACTIVE`), `GET /{id}/eligibility` cho circulation, và
+  `GET /{id}/card.pdf`. READER chỉ xem được hồ sơ / thẻ / PDF của mình.
+- Biến môi trường mới của reader-service (đều có mặc định):
+  `CARD_VALID_DAYS` (1095), `LIBRARY_NAME`, `CARD_FONT_PATH`.
+
+## API của circulation-service
+
+| Method | Path | Quyền |
+|---|---|---|
+| POST | `/api/circulation/loans` | thủ thư/admin — `{reader_id, copy_ids[], notes}` |
+| GET | `/api/circulation/loans` | đã đăng nhập — `?reader_id&status&overdue_only`; READER chỉ thấy của mình |
+| GET | `/api/circulation/loans/{id}` | đã đăng nhập — phiếu người khác trả 404 cho READER |
+| POST | `/api/circulation/returns` | thủ thư/admin — `{copy_id, condition: GOOD/DAMAGED/LOST}` |
+| POST | `/api/circulation/loan-items/{id}/renew` | thủ thư/admin |
+| POST | `/api/circulation/reservations` | đã đăng nhập — READER đặt cho mình, thủ thư gửi `reader_id` |
+| GET | `/api/circulation/reservations` | đã đăng nhập — READER chỉ thấy của mình |
+| GET | `/api/circulation/reservations/{id}` | đã đăng nhập |
+| POST | `/api/circulation/reservations/{id}/cancel` | READER hủy lượt PENDING của mình; READY chỉ thủ thư |
+| POST | `/api/circulation/reservations/expire` | thủ thư/admin — quét lượt giữ sách quá hạn |
+| GET | `/api/circulation/policies` | đã đăng nhập |
+| PATCH | `/api/circulation/policies/{id}` | ADMIN |
+| GET | `/api/circulation/reports/overdue` | thủ thư/admin — `?reader_id&min_days`, kèm `total_estimated_fine` |
+
+- Mượn: reader `eligibility` → billing `outstanding` → đếm sách đang mượn so
+  với `loan_policies` → catalog `checkout` từng bản → ghi phiếu. Lỗi giữa chừng
+  thì gọi bù catalog `release` các bản đã checkout.
+- Trả: **gọi catalog `checkin` trước mọi lệnh ghi** (xem "Vài điều dễ vấp"),
+  rồi ghi `loan_items`, giao bản sao cho người đặt sớm nhất nếu có. Trễ hạn /
+  mất sách → event `loan.returned_late` / `loan.item_lost` → billing lập phạt.
+- Hai quầy cùng cho một người mượn xếp hàng bằng `GET_LOCK('circulation:reader:<id>')`.
+- Biến môi trường: `CATALOG_URL`, `READER_URL`, `BILLING_URL`, `HOLD_DAYS` (3).
+
 ## Lệnh
 
 `task.py` thay cho Makefile: chạy giống nhau ở PowerShell và Git Bash, không
@@ -92,6 +160,7 @@ cần cài `make` hay `uv`.
 | `setup` | Tạo `.venv` và cài dependency |
 | `keys` | Sinh cặp RSA cho JWT (`--force` để ghi đè) |
 | `dev` | 5 service bằng uvicorn trên host + RabbitMQ/gateway trong Docker |
+| `dev --no-docker` | Không cần Docker: 5 service + gateway Python (`gateway/dev_gateway.py`) ở cổng 8000, cùng trang `/docs`; không có RabbitMQ |
 | `infra` | Chỉ RabbitMQ + gateway |
 | `up` | 5 service chạy trong container (cần `db-grant` trước) |
 | `down` / `reset` / `ps` / `logs [svc]` | Quản lý container |
@@ -145,8 +214,8 @@ Mỗi service có `/health` ở cả `/health` và `<prefix>/health`; Swagger �
 `<prefix>/docs`.
 
 ```
-libs/common/common/    config, db, security, errors, events, http,
-                       pagination, datetime_utils, health, testing
+libs/common/common/    config, db, sql, patch, security, errors, events,
+                       http, pagination, datetime_utils, health, testing
 services/<svc>/app/    main, core/config, api/v1/{__init__,deps},
                        models, schemas, repositories, services, events
 db/                    schema MySQL — nguồn duy nhất, không dùng Alembic
@@ -158,11 +227,20 @@ keys/                  jwt_*.pem (không commit)
 Luồng gọi một chiều: **router → service → repository → DB**. Router không
 viết query; repository không raise HTTPException.
 
-Repository viết SQL tay bằng `text()` với tham số `:ten` (không ghép chuỗi).
-Câu nào cần trả object ORM thì bọc `select(Model).from_statement(text(...))`.
-INSERT và việc gán thuộc tính trên object trong service vẫn để SQLAlchemy
-sinh SQL lúc `flush()`/`commit()`. Muốn xem mọi câu SQL đang chạy: truyền
-`echo=True` cho `configure_database`.
+Repository viết SQL tay bằng `text()` với tham số `:ten` (không ghép chuỗi),
+cả đọc lẫn ghi (INSERT / UPDATE / DELETE):
+
+- **Cả 5 service: không ORM.** Dùng `common.sql.SqlDb` — một connection +
+  transaction mỗi request, kết quả là `dict`. Không có model class, không
+  session ORM, không query builder (`select()` / `insert()` của SQLAlchemy).
+  SQLAlchemy chỉ còn làm driver: connection pool + `text()` + bind tham số.
+- Quan hệ nhiều–nhiều nạp bằng câu `JOIN ... WHERE id IN (...)` riêng cho cả
+  trang (ví dụ quyền của user), không có lazy load.
+- Test dùng `common.testing.rollback_db`.
+- `libs/common/tests/test_no_orm.py` quét toàn bộ `services/*/app` và
+  `libs/common/common`: thêm lại ORM vào đâu là test đỏ ở đó.
+
+Muốn xem mọi câu SQL đang chạy: truyền `echo=True` cho `configure_database`.
 
 ## Quyền sở hữu bảng
 
@@ -203,6 +281,30 @@ Test chạy trên database riêng `library_test_db`, dựng lại từ `db/*.sql
 lần. `library_db` không bị đụng tới: `common.testing.load_schema` từ chối mọi
 tên database không kết thúc bằng `_test_db`.
 
+### Postman (test qua gateway trên hệ thống đang chạy)
+
+`postman/` có 5 collection, mỗi service một file. Import vào Postman, chạy
+`python task.py dev` rồi chạy **cả collection bằng Runner theo đúng thứ tự**
+(folder `0. Dang nhap` lưu token cho các request sau). Biến nằm sẵn trong tab
+Variables của collection; mật khẩu mặc định là giá trị seed.
+
+| Collection | Request | Ghi chú |
+|---|---|---|
+| auth-service | 14 | |
+| catalog-service | 52 | tự tạo sách, bản sao, tác giả, NXB, danh mục, kệ mới mỗi lần |
+| reader-service | 40 | tự tạo hồ sơ + thẻ mới mỗi lần |
+| circulation-service | 67 | cần cả 5 service + RabbitMQ: kiểm cả phạt tự động qua event |
+| billing-service | 32 | |
+
+catalog / reader / circulation gắn hậu tố `{{run}}` (timestamp) vào tên, mã
+vạch, ISBN, CCCD nên chạy lại bao nhiêu lần cũng được — nhưng mỗi lần đều
+**ghi dữ liệu thật vào `library_db`**. Chạy bằng dòng lệnh:
+
+```bash
+npx newman run postman/circulation-service.postman_collection.json \
+    --env-var staff_password=... --env-var admin_password=... --env-var reader_password=...
+```
+
 ## Vài điều dễ vấp
 
 - **`db/01_schema_mysql.sql` mở đầu bằng `DROP DATABASE`.** Đừng chạy tay vào
@@ -210,14 +312,25 @@ tên database không kết thúc bằng `_test_db`.
 - **MySQL `DATETIME` không lưu múi giờ.** Đọc lên là naive. Luôn đi qua
   `common.datetime_utils.as_utc()` trước khi đưa ra schema, và
   `to_naive_utc()` trước khi ghi xuống.
-- **Trigger trong `db/02_triggers.sql` đã tự cập nhật `book_copies.status` và
-  `loans.status`** khi `loan_items` đổi. Tầng service không được làm lại việc
-  đó, nếu không hai bên sẽ ghi đè nhau.
+- **Hai trigger trên `loan_items` đã bị bỏ ở `db/09_circulation_phase4.sql`.**
+  Trạng thái bản sao do catalog quản lý qua API; `loans.status` do
+  circulation tự tính. Nhớ chạy `python task.py db-migrate`.
+- **Gọi service khác TRƯỚC khi ghi vào DB nếu bảng có khóa ngoại tới bảng của
+  service đó.** Ví dụ `UPDATE reservations SET copy_id = ...` kiểm khóa ngoại
+  tới `book_copies` nên giữ khóa đọc trên dòng bản sao tới lúc commit; gọi
+  catalog `checkin` sau đó thì catalog phải chờ circulation, circulation chờ
+  catalog trả lời → treo tới timeout.
 - **Chống mượn trùng nằm ở tầng DB.** `ux_items_open_copy` (unique trên
   generated column) chặn hai phiếu mượn cùng giữ một bản sao. Bắt lỗi
   duplicate key rồi đổi thành `AppError(409, "copy_not_available")` — không
   cần `UPDATE ... RETURNING`, thứ MySQL vốn không có.
 - **Tiền là `DECIMAL`**, sang Python là `Decimal`. Không dùng float.
+- **MySQL báo vi phạm `CHECK` bằng `OperationalError`, không phải
+  `IntegrityError`.** Ràng buộc CHECK (năm sinh/mất, ngày hết hạn thẻ...) nên
+  kiểm trước trong Pydantic/service để trả 422 rõ ràng.
+- **Thao tác đụng tới unique index từ nhiều request cùng lúc dễ deadlock**
+  (MySQL lỗi 1213). Khóa dòng cha trước bằng `SELECT ... FOR UPDATE` để chúng
+  xếp hàng — xem cấp thẻ ở reader-service.
 - **Sửa `gateway/default.conf.template` xong phải `docker compose restart
   gateway`.** Template chỉ được render lúc container khởi động, và
   `docker compose up` không tạo lại container khi chỉ file mount thay đổi.
@@ -225,9 +338,10 @@ tên database không kết thúc bằng `_test_db`.
 ## Khác với `.claude/skills/library-backend/SKILL.md`
 
 Skill viết cho PostgreSQL với 5 database tách rời. Dự án này dùng schema MySQL
-20 bảng có sẵn, nên chín điểm sau đã lệch: MySQL + aiomysql thay
+20 bảng có sẵn, nên các điểm sau đã lệch: MySQL + aiomysql thay
 PostgreSQL + asyncpg; một database chung thay 5; bỏ Alembic (schema do
-`db/*.sql` quản lý); `Base` và session nằm ở `libs/common`; claim `roles` là
+`db/*.sql` quản lý); **không ORM** — không `Base`, không model, không session,
+SQL viết tay qua `common.sql.SqlDb`; claim `roles` là
 mảng thay vì `role` đơn (schema có bảng nối `user_roles`); đăng nhập bằng
 `username` thay email; quy tắc mượn trả đọc từ bảng `loan_policies` thay vì
 `Settings`; venv + pip thay `uv`; `task.py` thay Makefile.

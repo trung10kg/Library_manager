@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from tests.seed_ids import CLEAN_READER_ID, READER_ID
 
-from app.models import FineStatus
+from app.enums import FineStatus
 
 
 def url(reader_id: int) -> str:

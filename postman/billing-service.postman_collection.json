@@ -1,0 +1,1063 @@
+{
+  "info": {
+    "name": "Library - billing-service",
+    "description": "API /api/billing. Bien nam san trong collection (tab Variables), khong can chon environment.\n\nChay folder '0. Dang nhap' truoc: token cua admin / thu thu / doc gia tu luu vao bien. Mac dinh moi request dung token thu thu; request nao can vai tro khac da tu dat Auth rieng.\n\nChay ca collection bang Runner theo dung thu tu: cac request sau dung fine_id do 'Lap phat' luu lai.\n\nLuu y: moi lan chay se tao that 2 khoan phat cho ban doc {{test_reader_id}} trong library_db.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{staff_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/billing/health",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "0. Dang nhap (chay truoc)",
+      "description": "Lay token cho 3 vai tro. Mat khau la cua `python task.py seed`.",
+      "item": [
+        {
+          "name": "Login admin",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "url": "{{base_url}}/api/auth/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{admin_username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{admin_password}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + co token', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('admin_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login thu thu",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "url": "{{base_url}}/api/auth/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{staff_username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{staff_password}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + co token', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('staff_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login doc gia",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "url": "{{base_url}}/api/auth/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{reader_username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{reader_password}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + co token', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('reader_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia - lay reader_id (me)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/auth/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const me = pm.response.json();",
+                  "pm.test('co reader_id', () => pm.expect(me.reader_id).to.be.a('number'));",
+                  "pm.collectionVariables.set('own_reader_id', me.reader_id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Khoan phat - thu thu",
+      "item": [
+        {
+          "name": "Lap phat (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/billing/fines",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": \"{{test_reader_id}}\",\n  \"fine_type\": \"DAMAGE\",\n  \"amount\": \"50000\",\n  \"notes\": \"Rach bia - Postman\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 UNPAID', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().status).to.eql('UNPAID');",
+                  "});",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('fine_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh sach phat cua ban doc",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/fines?reader_id={{test_reader_id}}&page=1&size=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Loc chua thanh toan",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/fines?status=UNPAID&page=1&size=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chi tiet phat",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/fines/{{fine_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nop mot phan 20000 (201, van UNPAID)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/billing/fines/{{fine_id}}/payments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"20000\",\n  \"method\": \"CASH\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('201 UNPAID, con 30000', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(body.status).to.eql('UNPAID');",
+                  "    pm.expect(body.remaining).to.eql('30000.00');",
+                  "});",
+                  "pm.collectionVariables.set('remaining', body.remaining);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nop vuot so con no (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/billing/fines/{{fine_id}}/payments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"999999\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 payment_exceeds_remaining', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('payment_exceeds_remaining');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nop not phan con lai (201, PAID)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/billing/fines/{{fine_id}}/payments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"{{remaining}}\",\n  \"method\": \"TRANSFER\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 PAID', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().status).to.eql('PAID');",
+                  "    pm.expect(pm.response.json().remaining).to.eql('0.00');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nop vao khoan da PAID (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/billing/fines/{{fine_id}}/payments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"1000\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 fine_closed', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('fine_closed');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lap phat so tien 0 (422)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/billing/fines",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": \"{{test_reader_id}}\",\n  \"fine_type\": \"DAMAGE\",\n  \"amount\": \"0\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 validation_error', () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().code).to.eql('validation_error');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lap phat ban doc khong ton tai (404)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/billing/fines",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": 999999,\n  \"fine_type\": \"LOST\",\n  \"amount\": \"100000\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 reader_not_found', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql('reader_not_found');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khoan phat khong ton tai (404)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/fines/999999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 not_found', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql('not_found');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Mien phat - ADMIN",
+      "item": [
+        {
+          "name": "Lap phat de mien (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/billing/fines",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": \"{{test_reader_id}}\",\n  \"fine_type\": \"OVERDUE\",\n  \"amount\": \"15000\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('waive_fine_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Thu thu mien phat (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/billing/fines/{{waive_fine_id}}/waive",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Hoan canh kho khan\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin mien phat (200 WAIVED)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/billing/fines/{{waive_fine_id}}/waive",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Hoan canh kho khan\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 WAIVED', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().status).to.eql('WAIVED');",
+                  "    pm.expect(pm.response.json().remaining).to.eql('0.00');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mien lai lan nua (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/billing/fines/{{waive_fine_id}}/waive",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Mien lai\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 fine_closed', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('fine_closed');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Cong no",
+      "item": [
+        {
+          "name": "Cong no ban doc (thu thu)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/readers/{{test_reader_id}}/outstanding"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('co has_outstanding', () => pm.expect(pm.response.json()).to.have.property('has_outstanding'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cong no khong token (401)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/readers/{{test_reader_id}}/outstanding",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 not_authenticated', () => {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().code).to.eql('not_authenticated');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Doi soat tien thu (payments)",
+      "item": [
+        {
+          "name": "Tien thu hom nay",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/payments?from_date={{today}}&to_date={{today}}&page=1&size=20"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const today = new Date().toISOString().slice(0, 10);",
+                  "pm.collectionVariables.set('today', today);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('co total_amount', () => pm.expect(pm.response.json()).to.have.property('total_amount'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Loc theo ban doc + phuong thuc",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/payments?reader_id={{test_reader_id}}&method=CASH"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khoang ngay nguoc (422)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/payments?from_date=2026-09-30&to_date=2026-09-01"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 invalid_date_range', () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().code).to.eql('invalid_date_range');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia xem doi soat (403)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/payments",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Doc gia (READER)",
+      "item": [
+        {
+          "name": "Khoan phat cua toi",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/fines",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const own = Number(pm.collectionVariables.get('own_reader_id'));",
+                  "pm.test('chi co khoan cua minh', () => pm.response.json().items.forEach(f => pm.expect(f.reader_id).to.eql(own)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cong no cua toi",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/readers/{{own_reader_id}}/outstanding",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem danh sach nguoi khac (403)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/fines?reader_id={{test_reader_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem khoan phat nguoi khac (404)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/fines/{{fine_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 not_found', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql('not_found');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem cong no nguoi khac (403)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/billing/readers/{{test_reader_id}}/outstanding",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doc gia lap phat (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/billing/fines",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reader_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": \"{{own_reader_id}}\",\n  \"fine_type\": \"DAMAGE\",\n  \"amount\": \"1000\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 forbidden', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "admin_username",
+      "value": "admin",
+      "type": "string"
+    },
+    {
+      "key": "admin_password",
+      "value": "Admin@12345",
+      "type": "string"
+    },
+    {
+      "key": "staff_username",
+      "value": "thuthu01",
+      "type": "string"
+    },
+    {
+      "key": "staff_password",
+      "value": "Thuvien@123",
+      "type": "string"
+    },
+    {
+      "key": "reader_username",
+      "value": "docgia01",
+      "type": "string"
+    },
+    {
+      "key": "reader_password",
+      "value": "Thuvien@123",
+      "type": "string"
+    },
+    {
+      "key": "test_reader_id",
+      "value": "9",
+      "type": "string"
+    },
+    {
+      "key": "admin_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "staff_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reader_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "own_reader_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "fine_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "waive_fine_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "remaining",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "today",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}

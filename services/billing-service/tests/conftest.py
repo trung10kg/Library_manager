@@ -8,8 +8,7 @@ from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from common.testing import generate_rsa_keypair
 
@@ -32,15 +31,15 @@ from tests.seed_ids import (  # noqa: E402
     READER_USER_ID,
 )
 
+from app.enums import FineStatus, FineType  # noqa: E402
 from app.main import create_app  # noqa: E402
-from app.models import Fine, FineStatus, FineType  # noqa: E402
-from common.db import get_session  # noqa: E402
 from common.security import Role  # noqa: E402
+from common.sql import SqlDb, get_db  # noqa: E402
 from common.testing import (  # noqa: E402
     create_test_engine,
     load_schema,
     make_token,
-    rollback_session,
+    rollback_db,
 )
 
 DATABASE_URL = os.environ["DATABASE_URL"]
@@ -75,21 +74,21 @@ async def engine(schema: None) -> AsyncIterator[AsyncEngine]:
 
 
 @pytest.fixture
-async def session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
-    """Moi test mot session tu hoan tac - DB sach cho test sau."""
-    async with rollback_session(engine) as s:
-        yield s
+async def db(engine: AsyncEngine) -> AsyncIterator[SqlDb]:
+    """Moi test mot SqlDb tu hoan tac - DB sach cho test sau."""
+    async with rollback_db(engine) as d:
+        yield d
 
 
 @pytest.fixture
-async def client(session: AsyncSession) -> AsyncIterator[AsyncClient]:
-    """Client dung chung session voi test: test thay ngay du lieu request ghi."""
+async def client(db: SqlDb) -> AsyncIterator[AsyncClient]:
+    """Client dung chung SqlDb voi test: test thay ngay du lieu request ghi."""
     app = create_app()
 
-    async def _override() -> AsyncIterator[AsyncSession]:
-        yield session
+    async def _override() -> AsyncIterator[SqlDb]:
+        yield db
 
-    app.dependency_overrides[get_session] = _override
+    app.dependency_overrides[get_db] = _override
     async with _client_for(app) as c:
         yield c
 
@@ -132,9 +131,21 @@ def reader(headers) -> dict[str, str]:
 
 # --- Du lieu ------------------------------------------------------------------
 
+_INSERT_FINE = (
+    "INSERT INTO fines (reader_id, fine_type, amount, status, notes) "
+    "VALUES (:reader_id, :fine_type, :amount, :status, :notes)"
+)
+
+
+@dataclass(frozen=True)
+class FineRef:
+    """Khoan phat test vua chen - chi can id de goi API."""
+
+    id: int
+
 
 @pytest.fixture
-def make_fine(session: AsyncSession) -> Callable[..., Awaitable[Fine]]:
+def make_fine(db: SqlDb) -> Callable[..., Awaitable[FineRef]]:
     async def _make(
         *,
         reader_id: int = CLEAN_READER_ID,
@@ -142,17 +153,18 @@ def make_fine(session: AsyncSession) -> Callable[..., Awaitable[Fine]]:
         fine_type: FineType = FineType.DAMAGE,
         status: FineStatus = FineStatus.UNPAID,
         notes: str | None = None,
-    ) -> Fine:
-        fine = Fine(
-            reader_id=reader_id,
-            fine_type=fine_type,
-            amount=Decimal(amount),
-            status=status,
-            notes=notes,
+    ) -> FineRef:
+        fine_id = await db.insert(
+            _INSERT_FINE,
+            {
+                "reader_id": reader_id,
+                "fine_type": fine_type,
+                "amount": Decimal(amount),
+                "status": status,
+                "notes": notes,
+            },
         )
-        session.add(fine)
-        await session.flush()
-        return fine
+        return FineRef(fine_id)
 
     return _make
 
@@ -162,46 +174,58 @@ def make_fine(session: AsyncSession) -> Callable[..., Awaitable[Fine]]:
 
 @dataclass
 class RealEnv:
-    """Moi request mot session rieng va commit that - nhu khi chay that.
+    """Moi request mot connection rieng va commit that - nhu khi chay that.
 
     Dung cho test hai request song song; savepoint khong chia se giua cac
-    connection nen khong dung duoc rollback_session. Tu xoa khoan phat da tao
+    connection nen khong dung duoc rollback_db. Tu xoa khoan phat da tao
     (payments xoa theo FK CASCADE).
     """
 
     client: AsyncClient
-    factory: async_sessionmaker[AsyncSession]
+    engine: AsyncEngine
     fine_ids: list[int] = field(default_factory=list)
 
-    async def create_fine(self, amount: str) -> Fine:
-        async with self.factory() as s:
-            fine = Fine(
-                reader_id=CLEAN_READER_ID,
-                fine_type=FineType.DAMAGE,
-                amount=Decimal(amount),
-                status=FineStatus.UNPAID,
+    async def create_fine(self, amount: str) -> FineRef:
+        async with self.engine.connect() as conn:
+            db = SqlDb(conn)
+            fine_id = await db.insert(
+                _INSERT_FINE,
+                {
+                    "reader_id": CLEAN_READER_ID,
+                    "fine_type": FineType.DAMAGE,
+                    "amount": Decimal(amount),
+                    "status": FineStatus.UNPAID,
+                    "notes": None,
+                },
             )
-            s.add(fine)
-            await s.commit()
-        self.fine_ids.append(fine.id)
-        return fine
+            await db.commit()
+        self.fine_ids.append(fine_id)
+        return FineRef(fine_id)
+
+    async def paid_total(self, fine_id: int) -> Decimal:
+        async with self.engine.connect() as conn:
+            total = await SqlDb(conn).fetch_value(
+                "SELECT SUM(amount) FROM payments WHERE fine_id = :id", {"id": fine_id}
+            )
+        return Decimal(total or 0)
 
 
 @pytest.fixture
 async def real_env(engine: AsyncEngine) -> AsyncIterator[RealEnv]:
-    factory = async_sessionmaker(engine, expire_on_commit=False)
     app = create_app()
 
-    async def _override() -> AsyncIterator[AsyncSession]:
-        async with factory() as s:
-            yield s
+    async def _override() -> AsyncIterator[SqlDb]:
+        async with engine.connect() as conn:
+            yield SqlDb(conn)
 
-    app.dependency_overrides[get_session] = _override
+    app.dependency_overrides[get_db] = _override
     async with _client_for(app) as c:
-        env = RealEnv(client=c, factory=factory)
+        env = RealEnv(client=c, engine=engine)
         yield env
 
     if env.fine_ids:
-        async with factory() as s:
-            await s.execute(delete(Fine).where(Fine.id.in_(env.fine_ids)))
-            await s.commit()
+        async with engine.connect() as conn:
+            db = SqlDb(conn)
+            for fine_id in env.fine_ids:
+                await db.execute("DELETE FROM fines WHERE id = :id", {"id": fine_id})
+            await db.commit()

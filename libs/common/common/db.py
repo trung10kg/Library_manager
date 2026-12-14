@@ -1,71 +1,27 @@
-"""Engine, session va Base dung chung.
+"""Engine (connection pool) dung chung - KHONG ORM.
 
-Ca 5 service noi vao MOT database `library_db` (quyet dinh cua chu du an:
-schema MySQL 20 bang da co san). Vi vay engine, MetaData va Base nam o day
-thay vi lap lai trong tung service.
+Ca 5 service noi vao MOT database `library_db`. Moi service chi doc/ghi bang
+no so huu (quy uoc, test libs/common/tests/test_table_ownership.py canh gac).
 
-Ranh gioi giua cac service la QUY UOC, khong duoc DB ep buoc: moi service
-chi khai bao model cho bang no so huu. Test tests/test_table_ownership.py
-trong libs/common canh gac dieu do.
-
-Schema do db/*.sql quan ly - khong dung Alembic, va khong dung
-metadata.create_all() ngoai moi truong test.
+Truy cap DB di qua common.sql.SqlDb: SQL viet tay, ket qua la dict. Khong co
+model, khong co session ORM. Schema do db/*.sql quan ly - khong dung Alembic.
 """
 
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator
-from datetime import datetime
 
-from sqlalchemy import DateTime, MetaData, func
-from sqlalchemy.ext.asyncio import (
-    AsyncEngine,
-    AsyncSession,
-    async_sessionmaker,
-    create_async_engine,
-)
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-
-# Ten constraint on dinh -> so sanh model voi schema that de doan hon.
-NAMING = {
-    "ix": "ix_%(column_0_label)s",
-    "uq": "uq_%(table_name)s_%(column_0_name)s",
-    "ck": "ck_%(table_name)s_%(constraint_name)s",
-    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
-    "pk": "pk_%(table_name)s",
-}
-
-
-class Base(DeclarativeBase):
-    metadata = MetaData(naming_convention=NAMING)
-
-
-class CreatedAtMixin:
-    """Cho bang chi co created_at (roles, authors, shelves, payments...)."""
-
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
-
-
-class TimestampMixin(CreatedAtMixin):
-    """Cho bang co ca created_at va updated_at.
-
-    Cot la DATETIME (khong timezone) dung nhu schema. Schema khong khai bao
-    ON UPDATE CURRENT_TIMESTAMP nen onupdate o tang ORM la thu bump gia tri.
-    """
-
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime, server_default=func.now(), onupdate=func.now()
-    )
-
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 _engine: AsyncEngine | None = None
-_session_factory: async_sessionmaker[AsyncSession] | None = None
 
 
 def configure_database(url: str, *, echo: bool = False) -> AsyncEngine:
-    """Tao engine. Goi trong lifespan cua moi service. Goi lai la no-op."""
-    global _engine, _session_factory
+    """Tao engine. Goi trong lifespan cua moi service. Goi lai la no-op.
+
+    echo=True: in moi cau SQL dang chay ra log.
+    """
+    global _engine
     if _engine is not None:
         return _engine
 
@@ -82,7 +38,6 @@ def configure_database(url: str, *, echo: bool = False) -> AsyncEngine:
         # nen phai ep session ve UTC, neu khong NOW() se theo gio may chu.
         connect_args={"init_command": "SET time_zone = '+00:00'"},
     )
-    _session_factory = async_sessionmaker(_engine, expire_on_commit=False)
     return _engine
 
 
@@ -96,25 +51,9 @@ def get_engine() -> AsyncEngine:
     return _engine
 
 
-def get_session_factory() -> async_sessionmaker[AsyncSession]:
-    get_engine()
-    assert _session_factory is not None
-    return _session_factory
-
-
-async def get_session() -> AsyncIterator[AsyncSession]:
-    """Dependency FastAPI: moi request mot session rieng.
-
-    Khong commit o day - transaction do tang service quan ly.
-    """
-    async with get_session_factory()() as session:
-        yield session
-
-
 async def dispose_database() -> None:
     """Dong engine khi service tat."""
-    global _engine, _session_factory
+    global _engine
     if _engine is not None:
         await _engine.dispose()
     _engine = None
-    _session_factory = None

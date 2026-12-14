@@ -76,7 +76,7 @@ async def test_type_khong_co_handler_thi_bo_qua_khong_loi():
     assert message.ctx is not None and message.ctx.rejected is False
 
 
-async def test_handler_loi_thi_reject_khong_requeue():
+async def test_handler_loi_thi_reject_khong_requeue_va_ghi_log(caplog):
     async def handler(env: EventEnvelope) -> None:
         raise RuntimeError("handler hong")
 
@@ -84,13 +84,23 @@ async def test_handler_loi_thi_reject_khong_requeue():
     consumer.register("loan.returned", handler)
 
     message = FakeMessage(EventEnvelope(type="loan.returned", payload={}))
-    with pytest.raises(RuntimeError):
-        await consumer._on_message(message)  # type: ignore[arg-type]
+    # Khong nem ra ngoai: consumer phai song de nhan message tiep theo.
+    await consumer._on_message(message)  # type: ignore[arg-type]
 
     assert message.ctx is not None
     assert message.ctx.rejected is True
     # requeue=False -> message roi vao DLQ thay vi quay vong vo han.
     assert message.ctx.requeue is False
+    assert "billing.loan-events.dlq" in caplog.text
+    assert "handler hong" in caplog.text
+
+
+async def test_message_khong_phai_json_cung_vao_dlq(caplog):
+    consumer = make_consumer()
+    message = FakeMessage(EventEnvelope(type="loan.returned", payload={}))
+    message.body = b"khong-phai-json"
+    await consumer._on_message(message)  # type: ignore[arg-type]
+    assert message.ctx is not None and message.ctx.rejected is True
 
 
 def test_ten_dlq_theo_ten_queue():

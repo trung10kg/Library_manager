@@ -6,7 +6,8 @@ from common.config import BaseServiceSettings
 class Settings(BaseServiceSettings):
     SERVICE_NAME: str = "billing-service"
 
-    # Phase 4 them: CIRCULATION_URL.
+    # RABBITMQ_URL (BaseServiceSettings): co thi nghe loan.returned_late /
+    # loan.item_lost de tu lap phat.
 
 
 settings = Settings()  # type: ignore[call-arg]

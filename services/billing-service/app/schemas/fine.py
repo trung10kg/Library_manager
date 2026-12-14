@@ -2,17 +2,13 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import TYPE_CHECKING, Annotated
+from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
-from app.models.fine import FineStatus, FineType
-from app.models.payment import PaymentMethod
+from app.enums import FineStatus, FineType, PaymentMethod
 from common.datetime_utils import UtcDatetime
 from common.pagination import Page
-
-if TYPE_CHECKING:
-    from app.models.fine import Fine
 
 ZERO = Decimal("0.00")
 _CENT = Decimal("0.01")
@@ -46,8 +42,6 @@ class WaiveIn(BaseModel):
 
 
 class PaymentOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: int
     fine_id: int
     amount: MoneyOut
@@ -71,23 +65,25 @@ class FineOut(BaseModel):
     remaining: MoneyOut
 
     @classmethod
-    def fields_from(cls, fine: Fine, paid_total: Decimal) -> dict[str, object]:
-        remaining = fine.amount - paid_total if fine.status == FineStatus.UNPAID else ZERO
+    def fields_from(cls, fine: dict[str, Any], paid_total: Decimal) -> dict[str, object]:
+        """fine: dong fines (dict) tu FineRepository."""
+        unpaid = fine["status"] == FineStatus.UNPAID
+        remaining = fine["amount"] - paid_total if unpaid else ZERO
         return {
-            "id": fine.id,
-            "reader_id": fine.reader_id,
-            "loan_item_id": fine.loan_item_id,
-            "fine_type": fine.fine_type,
-            "amount": fine.amount,
-            "status": fine.status,
-            "issued_at": fine.issued_at,
-            "notes": fine.notes,
+            "id": fine["id"],
+            "reader_id": fine["reader_id"],
+            "loan_item_id": fine["loan_item_id"],
+            "fine_type": fine["fine_type"],
+            "amount": fine["amount"],
+            "status": fine["status"],
+            "issued_at": fine["issued_at"],
+            "notes": fine["notes"],
             "paid_total": paid_total,
             "remaining": max(remaining, ZERO),
         }
 
     @classmethod
-    def from_fine(cls, fine: Fine, paid_total: Decimal) -> FineOut:
+    def from_fine(cls, fine: dict[str, Any], paid_total: Decimal) -> FineOut:
         return cls(**cls.fields_from(fine, paid_total))
 
 
@@ -95,12 +91,12 @@ class FineDetailOut(FineOut):
     payments: list[PaymentOut]
 
     @classmethod
-    def from_loaded(cls, fine: Fine) -> FineDetailOut:
-        """fine.payments phai da duoc selectinload."""
-        paid_total = sum((p.amount for p in fine.payments), ZERO)
+    def from_loaded(cls, fine: dict[str, Any]) -> FineDetailOut:
+        """fine: dict tu FineRepository.get(with_payments=True) - co khoa "payments"."""
+        paid_total = sum((p["amount"] for p in fine["payments"]), ZERO)
         return cls(
             **cls.fields_from(fine, paid_total),
-            payments=[PaymentOut.model_validate(p) for p in fine.payments],
+            payments=[PaymentOut.model_validate(p) for p in fine["payments"]],
         )
 
 

@@ -2,20 +2,19 @@ from __future__ import annotations
 
 from datetime import datetime, time, timedelta
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from app.repositories.payment_repo import PaymentRepository
 from app.schemas.fine import PaymentFilter, PaymentOut, PaymentPage
 from common.errors import AppError
 from common.pagination import PageParams
+from common.sql import SqlDb
 
 
 class PaymentService:
     """Doi soat tien thu. Chi thu thu / admin goi toi (chan o router)."""
 
-    def __init__(self, session: AsyncSession) -> None:
-        self.session = session
-        self.payments = PaymentRepository(session)
+    def __init__(self, db: SqlDb) -> None:
+        self.db = db
+        self.payments = PaymentRepository(db)
 
     async def list(self, params: PageParams, filters: PaymentFilter) -> PaymentPage:
         if filters.from_date and filters.to_date and filters.from_date > filters.to_date:

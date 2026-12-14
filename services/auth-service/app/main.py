@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from app.api.v1 import router as api_router
 from app.core.config import settings
+from app.services import passwords
 from common.db import configure_database, dispose_database
 from common.errors import register_error_handlers
 from common.health import add_health_routes
@@ -19,6 +20,7 @@ API_PREFIX = "/api/auth"
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logging.basicConfig(level=settings.LOG_LEVEL)
     configure_database(settings.DATABASE_URL)
+    await passwords.warm_up()
     yield
     await dispose_database()
 

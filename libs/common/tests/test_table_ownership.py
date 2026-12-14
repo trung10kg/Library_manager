@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from common.testing import SCHEMA_FILES
+from common.testing import SCHEMA_FILES, migration_files
 
 ROOT = Path(__file__).resolve().parents[3]
 SERVICES_DIR = ROOT / "services"
@@ -65,11 +65,14 @@ OWNERSHIP: dict[str, set[str]] = {
 SHARED_TABLES = {"processed_events"}
 
 # Bang se them o phase sau, chua co trong db/*.sql.
-PLANNED_TABLES = {"refresh_tokens", "processed_events"}
+PLANNED_TABLES: set[str] = set()
 
 # Ngoai le DOC cheo da duoc duyet: (service, bang, file duy nhat duoc cham).
-# Moi ngoai le phai kem ly do ngay tren dong cua no.
-ALLOWED_CROSS_READS: set[tuple[str, str, str]] = set()
+# auth-service can reader_id de dua vao JWT ngay luc dang nhap; goi HTTP sang
+# reader-service thi reader-service chet la khong ai dang nhap duoc.
+ALLOWED_CROSS_READS = {
+    ("auth-service", "readers", "app/repositories/reader_link_repo.py"),
+}
 
 ALL_TABLES = set().union(*OWNERSHIP.values())
 
@@ -167,7 +170,7 @@ def test_map_phu_het_cac_bang_trong_schema():
     if not DB_DIR.is_dir():
         pytest.skip("Khong tim thay thu muc db/")
 
-    files = [DB_DIR / name for name in SCHEMA_FILES]
+    files = [DB_DIR / name for name in SCHEMA_FILES] + migration_files(DB_DIR)
     in_schema: set[str] = set()
     for path in files:
         sql = path.read_text(encoding="utf-8")
